@@ -1,0 +1,389 @@
+import React, { useMemo, useState } from "react";
+
+const initialUsers = [
+  { id: 1, name: "Admin", username: "admin", password: "1234", role: "admin" },
+  { id: 2, name: "Staff", username: "staff", password: "1234", role: "user" },
+];
+
+const jobTypes = ["Cutting", "Stitching", "Finishing"];
+
+const demoIssues = [
+  {
+    id: 1,
+    challanNo: "CH-1001",
+    date: "2026-05-13",
+    jobber: "Ramesh Job Work",
+    jobType: "Stitching",
+    styleNo: "ST-1001",
+    color: "Black",
+    qty: 120,
+    rate: 45,
+    status: "Issued",
+    createdBy: "Admin",
+  },
+];
+
+function App() {
+  const [currentUser, setCurrentUser] = useState(null);
+  const [login, setLogin] = useState({ username: "admin", password: "1234" });
+  const [page, setPage] = useState("Dashboard");
+  const [issues, setIssues] = useState(demoIssues);
+  const [receive, setReceive] = useState({ challanNo: "", receiveQty: "", remarks: "" });
+  const [search, setSearch] = useState("");
+  const [issueForm, setIssueForm] = useState({
+    challanNo: "",
+    date: new Date().toISOString().slice(0, 10),
+    jobber: "",
+    jobType: "Cutting",
+    styleNo: "",
+    color: "",
+    qty: "",
+    rate: "",
+  });
+
+  const isAdmin = currentUser?.role === "admin";
+
+  const totals = useMemo(() => {
+    const issuedQty = issues.reduce((sum, item) => sum + Number(item.qty || 0), 0);
+    const amount = issues.reduce((sum, item) => sum + Number(item.qty || 0) * Number(item.rate || 0), 0);
+    const received = issues.filter((item) => item.status === "Received").length;
+    return { challans: issues.length, issuedQty, amount, received };
+  }, [issues]);
+
+  const filteredIssues = useMemo(() => {
+    return issues.filter((item) =>
+      Object.values(item).join(" ").toLowerCase().includes(search.toLowerCase())
+    );
+  }, [issues, search]);
+
+  const selectedChallan = useMemo(() => {
+    return issues.find((item) => item.challanNo.toLowerCase() === receive.challanNo.toLowerCase());
+  }, [issues, receive.challanNo]);
+
+  function handleLogin(e) {
+    e.preventDefault();
+    const found = initialUsers.find(
+      (u) => u.username === login.username && u.password === login.password
+    );
+    if (!found) {
+      alert("Wrong username or password");
+      return;
+    }
+    setCurrentUser(found);
+  }
+
+  function addIssue(e) {
+    e.preventDefault();
+    if (!issueForm.challanNo || !issueForm.jobber || !issueForm.styleNo || !issueForm.qty) {
+      alert("Required fields fill karo");
+      return;
+    }
+    const exists = issues.some((i) => i.challanNo === issueForm.challanNo);
+    if (exists) {
+      alert("Challan No already exists");
+      return;
+    }
+
+    setIssues([
+      ...issues,
+      {
+        id: Date.now(),
+        ...issueForm,
+        qty: Number(issueForm.qty),
+        rate: Number(issueForm.rate || 0),
+        status: "Issued",
+        createdBy: currentUser.name,
+      },
+    ]);
+
+    setIssueForm({
+      challanNo: "",
+      date: new Date().toISOString().slice(0, 10),
+      jobber: "",
+      jobType: "Cutting",
+      styleNo: "",
+      color: "",
+      qty: "",
+      rate: "",
+    });
+  }
+
+  function receiveJob(e) {
+    e.preventDefault();
+    if (!selectedChallan) {
+      alert("Challan not found");
+      return;
+    }
+    setIssues(
+      issues.map((item) =>
+        item.challanNo === selectedChallan.challanNo
+          ? {
+              ...item,
+              receiveQty: Number(receive.receiveQty || item.qty),
+              receiveRemarks: receive.remarks,
+              receiveDate: new Date().toISOString().slice(0, 10),
+              status: "Received",
+              receivedBy: currentUser.name,
+            }
+          : item
+      )
+    );
+    setReceive({ challanNo: "", receiveQty: "", remarks: "" });
+  }
+
+  function deleteIssue(id) {
+    if (!isAdmin) {
+      alert("Only admin can delete");
+      return;
+    }
+    setIssues(issues.filter((item) => item.id !== id));
+  }
+
+  function downloadExcel() {
+    const header = ["Challan No", "Date", "Jobber", "Job Type", "Style No", "Color", "Qty", "Rate", "Amount", "Status", "Created By"];
+    const rows = filteredIssues.map((i) => [
+      i.challanNo,
+      i.date,
+      i.jobber,
+      i.jobType,
+      i.styleNo,
+      i.color,
+      i.qty,
+      i.rate,
+      Number(i.qty) * Number(i.rate),
+      i.status,
+      i.createdBy,
+    ]);
+    const csv = [header, ...rows].map((r) => r.join(",")).join("
+");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "mayank-job-work-report.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function printChallan(item) {
+    const html = `
+      <html>
+        <head><title>Challan ${item.challanNo}</title></head>
+        <body style="font-family: Arial; padding: 30px;">
+          <h1>Mayank - Job Work Challan</h1>
+          <hr />
+          <p><b>Challan No:</b> ${item.challanNo}</p>
+          <p><b>Date:</b> ${item.date}</p>
+          <p><b>Jobber:</b> ${item.jobber}</p>
+          <p><b>Job Type:</b> ${item.jobType}</p>
+          <p><b>Style No:</b> ${item.styleNo}</p>
+          <p><b>Color:</b> ${item.color}</p>
+          <p><b>Qty:</b> ${item.qty}</p>
+          <p><b>Rate:</b> ₹${item.rate}</p>
+          <p><b>Amount:</b> ₹${Number(item.qty) * Number(item.rate)}</p>
+          <p><b>Status:</b> ${item.status}</p>
+          <br /><br />
+          <p>Authorized Signature: __________________</p>
+        </body>
+      </html>
+    `;
+    const win = window.open("", "_blank");
+    win.document.write(html);
+    win.document.close();
+    win.print();
+  }
+
+  if (!currentUser) {
+    return (
+      <div className="min-h-screen bg-gray-950 flex items-center justify-center p-4">
+        <div className="bg-white rounded-3xl shadow-2xl w-full max-w-md p-8">
+          <div className="text-center mb-8">
+            <div className="mx-auto h-16 w-16 rounded-2xl bg-gray-950 text-white flex items-center justify-center text-3xl font-bold">M</div>
+            <h1 className="text-4xl font-bold mt-4">Mayank</h1>
+            <p className="text-gray-500 mt-2">Production & Job Work Web Software</p>
+          </div>
+          <form onSubmit={handleLogin} className="space-y-4">
+            <input className="w-full border rounded-xl p-3" placeholder="Username" value={login.username} onChange={(e) => setLogin({ ...login, username: e.target.value })} />
+            <input className="w-full border rounded-xl p-3" placeholder="Password" type="password" value={login.password} onChange={(e) => setLogin({ ...login, password: e.target.value })} />
+            <button className="w-full bg-gray-950 text-white rounded-xl p-3 font-bold" type="submit">Login</button>
+          </form>
+          <div className="mt-6 text-sm bg-gray-100 rounded-xl p-4 text-gray-700">
+            Admin Login: <b>admin / 1234</b><br />User Login: <b>staff / 1234</b>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const menu = ["Dashboard", "Production", "Job Work Issue", "Job Work Receive", "Reports", ...(isAdmin ? ["Users"] : [])];
+
+  return (
+    <div className="min-h-screen bg-gray-100 flex">
+      <aside className="w-72 bg-gray-950 text-white p-6 hidden md:block">
+        <h1 className="text-3xl font-bold">Mayank</h1>
+        <p className="text-gray-400 mb-8">Web Software</p>
+        <div className="space-y-2">
+          {menu.map((m) => (
+            <button key={m} onClick={() => setPage(m)} className={`w-full text-left p-3 rounded-xl ${page === m ? "bg-white text-gray-950" : "hover:bg-gray-800"}`}>{m}</button>
+          ))}
+        </div>
+        <button onClick={() => setCurrentUser(null)} className="mt-10 text-gray-300 hover:text-white">Logout</button>
+      </aside>
+
+      <main className="flex-1 p-4 md:p-8 overflow-auto">
+        <div className="mb-6">
+          <h2 className="text-3xl font-bold text-gray-900">{page}</h2>
+          <p className="text-gray-500">Login: {currentUser.name} ({currentUser.role})</p>
+        </div>
+
+        <div className="md:hidden grid grid-cols-2 gap-2 mb-5">
+          {menu.map((m) => (
+            <button key={m} onClick={() => setPage(m)} className={`p-2 rounded-xl text-sm ${page === m ? "bg-gray-950 text-white" : "bg-white border"}`}>{m}</button>
+          ))}
+        </div>
+
+        {page === "Dashboard" && (
+          <div className="grid md:grid-cols-4 gap-4">
+            <Stat title="Total Challans" value={totals.challans} />
+            <Stat title="Issued Qty" value={totals.issuedQty} />
+            <Stat title="Received" value={totals.received} />
+            <Stat title="Amount" value={`₹${totals.amount}`} />
+          </div>
+        )}
+
+        {page === "Production" && (
+          <div className="bg-white rounded-3xl shadow p-6">
+            <h3 className="text-xl font-bold mb-4">Production Module</h3>
+            <div className="grid md:grid-cols-3 gap-4">
+              {jobTypes.map((type) => (
+                <div key={type} className="border rounded-2xl p-5">
+                  <h4 className="text-lg font-bold">{type}</h4>
+                  <p className="text-gray-500 mt-2">Daily entry, issue, receive and report section.</p>
+                  <button className="mt-4 bg-gray-950 text-white rounded-xl px-4 py-2">Open {type}</button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {page === "Job Work Issue" && (
+          <div className="bg-white rounded-3xl shadow p-6">
+            <form onSubmit={addIssue} className="grid md:grid-cols-4 gap-4">
+              <Input label="Challan No" value={issueForm.challanNo} onChange={(v) => setIssueForm({ ...issueForm, challanNo: v })} />
+              <Input label="Date" type="date" value={issueForm.date} onChange={(v) => setIssueForm({ ...issueForm, date: v })} />
+              <Input label="Jobber Name" value={issueForm.jobber} onChange={(v) => setIssueForm({ ...issueForm, jobber: v })} />
+              <div>
+                <label className="text-sm font-medium">Job Type</label>
+                <select className="w-full border rounded-xl p-3 mt-1" value={issueForm.jobType} onChange={(e) => setIssueForm({ ...issueForm, jobType: e.target.value })}>
+                  {jobTypes.map((j) => <option key={j}>{j}</option>)}
+                </select>
+              </div>
+              <Input label="Style No" value={issueForm.styleNo} onChange={(v) => setIssueForm({ ...issueForm, styleNo: v })} />
+              <Input label="Color" value={issueForm.color} onChange={(v) => setIssueForm({ ...issueForm, color: v })} />
+              <Input label="Qty" type="number" value={issueForm.qty} onChange={(v) => setIssueForm({ ...issueForm, qty: v })} />
+              <Input label="Rate" type="number" value={issueForm.rate} onChange={(v) => setIssueForm({ ...issueForm, rate: v })} />
+              <button className="md:col-span-4 bg-gray-950 text-white rounded-xl p-3 font-bold" type="submit">Add Job Issue</button>
+            </form>
+          </div>
+        )}
+
+        {page === "Job Work Receive" && (
+          <div className="bg-white rounded-3xl shadow p-6">
+            <form onSubmit={receiveJob} className="grid md:grid-cols-3 gap-4">
+              <Input label="Enter Challan No" value={receive.challanNo} onChange={(v) => setReceive({ ...receive, challanNo: v })} />
+              <Input label="Receive Qty" type="number" value={receive.receiveQty} onChange={(v) => setReceive({ ...receive, receiveQty: v })} />
+              <Input label="Remarks" value={receive.remarks} onChange={(v) => setReceive({ ...receive, remarks: v })} />
+              {selectedChallan && (
+                <div className="md:col-span-3 bg-gray-100 border rounded-2xl p-4">
+                  <b>Auto Fetch:</b> {selectedChallan.jobber} | {selectedChallan.jobType} | {selectedChallan.styleNo} | Qty: {selectedChallan.qty}
+                </div>
+              )}
+              <button className="md:col-span-3 bg-gray-950 text-white rounded-xl p-3 font-bold" type="submit">Receive & Update</button>
+            </form>
+          </div>
+        )}
+
+        {page === "Reports" && (
+          <div className="bg-white rounded-3xl shadow p-6">
+            <div className="flex flex-wrap gap-3 mb-4">
+              <input className="flex-1 min-w-64 border rounded-xl p-3" placeholder="Search report..." value={search} onChange={(e) => setSearch(e.target.value)} />
+              <button onClick={downloadExcel} className="bg-gray-950 text-white rounded-xl px-4 py-2">Download Excel</button>
+            </div>
+            <ReportTable data={filteredIssues} isAdmin={isAdmin} onDelete={deleteIssue} onPrint={printChallan} />
+          </div>
+        )}
+
+        {page === "Users" && isAdmin && (
+          <div className="bg-white rounded-3xl shadow p-6">
+            <h3 className="text-xl font-bold mb-4">User Accounts</h3>
+            <table className="w-full border text-sm">
+              <thead className="bg-gray-950 text-white"><tr><th className="p-3 text-left">Name</th><th className="text-left">Username</th><th className="text-left">Role</th><th className="text-left">Rights</th></tr></thead>
+              <tbody>
+                {initialUsers.map((u) => (
+                  <tr key={u.id} className="border-t"><td className="p-3">{u.name}</td><td>{u.username}</td><td>{u.role}</td><td>{u.role === "admin" ? "Edit/Delete/User Create" : "Entry Only"}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function Stat({ title, value }) {
+  return (
+    <div className="bg-white rounded-3xl shadow p-6">
+      <p className="text-gray-500">{title}</p>
+      <h3 className="text-3xl font-bold mt-2">{value}</h3>
+    </div>
+  );
+}
+
+function Input({ label, value, onChange, type = "text" }) {
+  return (
+    <div>
+      <label className="text-sm font-medium">{label}</label>
+      <input className="w-full border rounded-xl p-3 mt-1" type={type} value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
+function ReportTable({ data, isAdmin, onDelete, onPrint }) {
+  return (
+    <div className="overflow-auto">
+      <table className="w-full text-sm border">
+        <thead className="bg-gray-950 text-white">
+          <tr>
+            {["Challan", "Date", "Jobber", "Type", "Style", "Qty", "Rate", "Amount", "Status", "Entry By", "Action"].map((h) => (
+              <th key={h} className="p-3 text-left whitespace-nowrap">{h}</th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {data.map((item) => (
+            <tr key={item.id} className="border-t hover:bg-gray-50">
+              <td className="p-3 font-bold">{item.challanNo}</td>
+              <td>{item.date}</td>
+              <td>{item.jobber}</td>
+              <td>{item.jobType}</td>
+              <td>{item.styleNo}</td>
+              <td>{item.qty}</td>
+              <td>₹{item.rate}</td>
+              <td>₹{Number(item.qty) * Number(item.rate)}</td>
+              <td>{item.status}</td>
+              <td>{item.createdBy}</td>
+              <td className="p-2 flex gap-2">
+                <button onClick={() => onPrint(item)} className="border rounded-lg px-2 py-1">Print</button>
+                {isAdmin && <button className="border rounded-lg px-2 py-1">Edit</button>}
+                {isAdmin && <button onClick={() => onDelete(item.id)} className="bg-red-600 text-white rounded-lg px-2 py-1">Delete</button>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export default App;
